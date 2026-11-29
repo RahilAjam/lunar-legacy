@@ -1,113 +1,147 @@
 import Link from "next/link";
-import { ArrowLeft, ExternalLink } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Lock } from "lucide-react";
 
-const projects = [
-  {
-    title: "AI Image Upscaler",
-    description:
-      "Enhance low-resolution images using AI-powered super resolution technology.",
-    status: "Live",
-  },
-  {
-    title: "Project Lunar 1.1",
-    description:
-      "AI-powered fake review detection system using machine learning and pattern analysis.",
-    status: "Live",
-  },
-  {
-    title: "Future Projects",
-    description:
-      "More AI tools, software experiments, and innovative solutions are coming soon.",
-    status: "Coming Soon",
-  },
-];
+import ParticleMoon from "@/components/ParticleMoon";
+import Reveal from "@/components/Reveal";
+import { Button } from "@/components/ui/button";
+import { privateProjects, projects, publicProjects } from "@/data/projects";
+import type { Project } from "@/data/projects";
+
+function ProjectRow({ project, index }: { project: Project; index: number }) {
+  return (
+    <Reveal delay={Math.min(index, 6) * 0.04}>
+      <article id={project.id} className="project-row scroll-mt-24">
+        <p className="mono pt-1 text-muted">{String(index + 1).padStart(2, "0")}</p>
+
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-3">
+            <h3 className="card-title break-words">{project.name}</h3>
+            {project.fork && <span className="tag">Fork</span>}
+            {project.private && (
+              <span className="tag tag-private inline-flex items-center gap-1">
+                <Lock size={10} aria-hidden="true" /> Private
+              </span>
+            )}
+          </div>
+          <p className="lede mt-3 max-w-2xl text-sm">
+            {project.description ?? "Repository on GitHub"}
+          </p>
+          <div className="mt-5 flex flex-wrap items-center gap-5">
+            {project.language && <span className="mono text-muted">{project.language}</span>}
+            {project.href ? (
+              <>
+                <a
+                  href={project.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={`${project.name} on GitHub (opens in a new tab)`}
+                  className="link-arrow"
+                >
+                  Repository <ArrowUpRight size={13} aria-hidden="true" />
+                </a>
+                {project.liveUrl && (
+                  <a
+                    href={project.liveUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={`${project.name} live site (opens in a new tab)`}
+                    className="link-arrow"
+                  >
+                    Live site <ArrowUpRight size={13} aria-hidden="true" />
+                  </a>
+                )}
+              </>
+            ) : (
+              <span className="mono text-muted">Not publicly accessible</span>
+            )}
+          </div>
+        </div>
+
+        <div className="hidden pt-1 md:block">
+          <span className="tag">{project.private ? "Locked" : "Public"}</span>
+        </div>
+      </article>
+    </Reveal>
+  );
+}
 
 export default function Projects() {
   return (
-    <main className="min-h-screen bg-black text-white">
-
-      <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(120,119,198,0.12),transparent_70%)]" />
-
-      <div className="relative z-10 max-w-7xl mx-auto px-8 py-16">
-
-        <Link
-          href="/"
-          className="inline-flex items-center gap-2 text-gray-400 hover:text-white transition"
-        >
-          <ArrowLeft size={18} />
-          Back Home
-        </Link>
-
-        <h1 className="text-6xl font-bold mt-10 mb-4">
-          Projects
-        </h1>
-
-        <p className="text-gray-400 mb-16 max-w-2xl">
-          A collection of AI tools, software solutions, and experimental
-          technologies developed under Lunar Legacy.
-        </p>
-
-        <div className="grid md:grid-cols-2 gap-8">
-
-          {projects.map((project) => (
-            <div
-              key={project.title}
-              className="
-                group
-                border border-white/10
-                bg-white/[0.03]
-                backdrop-blur-xl
-                rounded-3xl
-                p-8
-                hover:border-purple-500/40
-                hover:bg-white/[0.05]
-                transition-all
-                duration-300
-              "
-            >
-              <div className="flex justify-between items-start">
-
-                <h2 className="text-2xl font-semibold">
-                  {project.title}
-                </h2>
-
-                <span
-                  className={`
-                    px-3 py-1 rounded-full text-xs
-                    ${
-                      project.status === "Live"
-                        ? "bg-green-500/20 text-green-400"
-                        : "bg-yellow-500/20 text-yellow-400"
-                    }
-                  `}
-                >
-                  {project.status}
-                </span>
-
-              </div>
-
-              <p className="mt-4 text-gray-400 leading-relaxed">
-                {project.description}
-              </p>
-
-              <button
-                className="
-                  mt-8
-                  flex items-center gap-2
-                  text-purple-400
-                  hover:text-purple-300
-                  transition
-                "
-              >
-                View Project
-                <ExternalLink size={16} />
-              </button>
+    <main id="main">
+      <section className="hero">
+        <div className="atmosphere" aria-hidden="true" />
+        <div className="wrap hero-inner">
+          <Reveal className="hero-copy">
+            <Link href="/" className="link-arrow">
+              <ArrowLeft size={14} aria-hidden="true" /> Back home
+            </Link>
+            <p className="label mt-12">Projects / Index</p>
+            <h1 className="display-sm mt-6">Archive</h1>
+            <p className="lede mt-8 max-w-xl">
+              All {projects.length} repositories — {publicProjects.length}{" "}
+              public and {privateProjects.length} private.
+            </p>
+            <div className="mono mt-10 flex flex-wrap gap-x-6 gap-y-2 text-muted">
+              <span>GitHub: RahilAjam</span>
+              <span>Updated from the public profile</span>
             </div>
-          ))}
-
+          </Reveal>
+          <Reveal className="moon-hero" delay={0.12} y={32}>
+            <ParticleMoon decorative={false} className="moon-display" />
+          </Reveal>
         </div>
+        <div className="hero-foot">
+          <div className="wrap flex items-center justify-between gap-6 py-5">
+            <p className="label">Index / {String(projects.length).padStart(2, "0")}</p>
+            <p className="mono text-muted">Public first, private last</p>
+          </div>
+        </div>
+      </section>
 
-      </div>
+      <section className="rule section" aria-labelledby="public-repositories">
+        <div className="wrap">
+          <Reveal>
+            <p className="label">01 / Public</p>
+            <h2 id="public-repositories" className="section-title mt-6">
+              {publicProjects.length} repositories
+            </h2>
+          </Reveal>
+          <div className="mt-12">
+            {publicProjects.map((project, index) => (
+              <ProjectRow key={project.id} project={project} index={index} />
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="rule section" aria-labelledby="private-repositories">
+        <div className="wrap">
+          <Reveal>
+            <p className="label">02 / Private</p>
+            <h2 id="private-repositories" className="section-title mt-6">
+              {privateProjects.length} repositories
+            </h2>
+            <p className="lede mt-5 max-w-2xl">
+              Two repositories are private. Their contents are not exposed on
+              the public profile.
+            </p>
+          </Reveal>
+          <div className="mt-12">
+            {privateProjects.map((project, index) => (
+              <ProjectRow
+                key={project.id}
+                project={project}
+                index={publicProjects.length + index}
+              />
+            ))}
+          </div>
+          <Reveal className="mt-14">
+            <Button asChild variant="outline" size="lg">
+              <Link href="/about">About Lunar Legacy</Link>
+            </Button>
+          </Reveal>
+        </div>
+      </section>
     </main>
   );
 }
