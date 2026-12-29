@@ -15,8 +15,7 @@ export default function SiteFooter() {
       <div className="wrap">
         <div className="grid gap-10 border-b border-hairline py-20 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
           <div>
-            <p className="label">Lunar Legacy / Index</p>
-            <h2 className="display-sm mt-6 max-w-3xl">Explore the archive.</h2>
+            <h2 className="display-sm max-w-3xl">Project archive</h2>
           </div>
           <Button asChild size="lg">
             <Link href="/projects">All repositories</Link>
@@ -32,7 +31,7 @@ export default function SiteFooter() {
               </span>
             </Link>
             <p className="lede mt-5 max-w-xs text-sm">
-              AI projects, software tools, and experiments by Rahil Ajam.
+              Rahil Ajam’s portfolio.
             </p>
           </div>
 
@@ -83,7 +82,7 @@ export default function SiteFooter() {
             <p className="label">Index</p>
             <p className="mono mt-5 text-body">{projects.length} repositories</p>
             <p className="mono mt-1 text-body">
-              {publicProjects.length} public · {privateProjects.length} private
+              {publicProjects.length} public, {privateProjects.length} private
             </p>
             <p className="mono mt-5 text-muted">Photography: Unsplash</p>
             <p className="mono mt-5 text-muted">© Rahil Ajam</p>

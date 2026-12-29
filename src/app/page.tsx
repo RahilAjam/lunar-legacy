@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 
+import ArchiveLink from "@/components/ArchiveLink";
 import ParticleMoon from "@/components/ParticleMoon";
 import PhotoFrame from "@/components/PhotoFrame";
 import Reveal from "@/components/Reveal";
@@ -14,69 +15,79 @@ import {
 const featured = [
   {
     id: "moonledger-app",
-    index: "01",
+    title: "Moonledger",
     image: "/images/screenshot-moonledger-updated.png",
-    alt: "Screenshot of the moonledger-app expense tracker",
-    source: "Live site",
-    live: true,
+    alt: "Moonledger expense tracker dashboard",
+  },
+  {
+    id: "aether-web-studio",
+    title: "Aether Web Studio",
+    description: "My web design studio. Browse the websites I’ve put together for salons and other small businesses.",
+    url: "https://aetherwebstudio.pages.dev/#work",
+    action: "Browse the website gallery",
+    image: "/images/screenshot-aether-studio.webp",
+    alt: "Aether Web Studio homepage",
   },
   {
     id: "clinic-demo",
-    index: "02",
+    title: "Clinic Demo",
     image: "/images/screenshot-clinic.png",
-    alt: "Screenshot of the clinic-demo website",
-    source: "Live site",
-    live: true,
+    alt: "Clinic website homepage",
+  },
+  {
+    id: "vogue-smiles-melbourne-demo",
+    title: "Vogue Smiles Melbourne",
+    image: "/images/screenshot-vogue-smiles.webp",
+    alt: "Vogue Smiles Melbourne dental website homepage",
   },
   {
     id: "gym-demo",
-    index: "03",
+    title: "Gym Demo",
     image: "/images/screenshot-gym.png",
-    alt: "Screenshot of the gym-demo website",
-    source: "Live site",
-    live: true,
+    alt: "Gym website homepage",
   },
   {
     id: "image-upscaler-model-1",
-    index: "04",
-    image: "/images/image-upscaler-generated.png",
-    alt: "Generated visual representing the Image-Upscaler-Model-1 project",
-    source: "GitHub",
-    live: false,
+    title: "Image Upscaler",
+    image: null,
+    alt: "",
   },
 ];
 
 export default function Home() {
-  const featuredProjects = featured.map((item) => {
-    const project = projects.find((project) => project.id === item.id)!;
-    return {
+  const featuredProjects = featured.flatMap((item) => {
+    const project = publicProjects.find((entry) => entry.id === item.id);
+    const liveUrl = item.url ?? project?.liveUrl;
+    const url = liveUrl ?? project?.href;
+    if (!url) return [];
+
+    return [{
       ...item,
-      project,
-      url: item.live ? project.liveUrl ?? project.href! : project.href!,
-    };
+      url,
+      description: item.description ?? project?.description,
+      language: project?.language,
+      source: liveUrl ? "Live site" : "GitHub",
+      action: item.action ?? (liveUrl ? "Visit live site" : "View on GitHub"),
+    }];
   });
 
   return (
     <main id="main">
-      <section className="hero">
+      <section className="hero hero-home">
         <div className="atmosphere" aria-hidden="true" />
 
         <div className="wrap hero-inner">
           <Reveal className="hero-copy">
-            <p className="label">AI · Software · Experiments</p>
-            <h1 className="display mt-8">
+            <h1 id="lunar-home-title" tabIndex={-1} className="display">
               Lunar
               <br />
               Legacy
             </h1>
             <p className="lede mt-8 max-w-xl">
-              A growing collection of AI projects, software tools, and
-              experiments by Rahil Ajam.
+              I’m Rahil Ajam. These are the websites and apps I’ve built.
             </p>
             <div className="mt-10 flex flex-wrap items-center gap-6">
-              <Button asChild size="lg">
-                <Link href="/projects">Explore the archive</Link>
-              </Button>
+              <ArchiveLink />
               <Link href="/about" className="link-arrow">
                 About the work <ArrowUpRight size={14} aria-hidden="true" />
               </Link>
@@ -87,25 +98,8 @@ export default function Home() {
             </p>
           </Reveal>
 
-          <Reveal className="moon-hero" delay={0.12} y={32}>
-            <span className="moon-orbit-dot" aria-hidden="true" />
-            <ParticleMoon decorative={false} className="moon-display" />
-          </Reveal>
-        </div>
-
-        <div className="hero-foot" data-enter="foot">
-          <div className="wrap flex items-center justify-between gap-6 py-5">
-            <p className="label shrink-0">Archive signal</p>
-            <div className="marquee min-w-0 flex-1 border-0 py-0" aria-hidden="true">
-              <div className="marquee-track">
-                {[...featuredProjects, ...featuredProjects].map((item, index) => (
-                  <span key={`${item.id}-${index}`}>
-                    {item.project.name}
-                    <span className="ml-10 text-accent">/</span>
-                  </span>
-                ))}
-              </div>
-            </div>
+          <div className="moon-hero">
+            <ParticleMoon decorative={false} opening particlesOnly />
           </div>
         </div>
       </section>
@@ -113,45 +107,47 @@ export default function Home() {
       <section className="rule section" aria-labelledby="selected-work">
         <div className="wrap">
           <Reveal>
-            <p className="label">01 / Selected work</p>
-            <h2 id="selected-work" className="section-title mt-6">
-              From the repository.
+            <h2 id="selected-work" className="section-title">
+              Featured projects
             </h2>
-            <p className="lede mt-5 max-w-2xl">
-              Four projects, from live demos to the image upscaler. All{" "}
-              {projects.length} repositories are listed in the index.
-            </p>
           </Reveal>
 
           <div className="mt-14 grid gap-6 md:grid-cols-2">
             {featuredProjects.map(
-              ({ id, index, image, alt, source, live, project, url }, i) => (
+              ({ id, title, image, alt, source, action, language, description, url }, i) => (
                 <Reveal key={id} delay={i * 0.08}>
                   <a
                     href={url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    aria-label={`${project.name} — ${source} (opens in a new tab)`}
+                    aria-label={`${title} — ${source} (opens in a new tab)`}
                     className="card block h-full p-6 md:p-8"
                   >
                     <div className="flex items-center justify-between gap-4">
-                      <p className="label">{index} / {source}</p>
-                      <span className="tag">{project.language ?? "Repository"}</span>
+                      <p className="label">{source}</p>
+                      {language && <span className="tag">{language}</span>}
                     </div>
-                    <h3 className="card-title mt-8 break-words">{project.name}</h3>
+                    <h3 className="card-title mt-8 break-words">{title}</h3>
                     <p className="lede mt-4 min-h-[3.5rem] text-sm">
-                      {project.description}
+                      {description}
                     </p>
-                    <PhotoFrame
-                      src={image}
-                      alt={alt}
-                      sizes="(max-width: 768px) 100vw, 560px"
-                      className="project-media mt-8"
-                      priority
-                    />
+                    {image ? (
+                      <PhotoFrame
+                        src={image}
+                        alt={alt}
+                        sizes="(max-width: 768px) 100vw, 560px"
+                        className="project-media mt-8"
+                        priority={false}
+                      />
+                    ) : (
+                      <div className="photo-frame project-media mt-8 grid place-content-center gap-2 text-center">
+                        <p className="display-sm">2×</p>
+                        <p className="mono text-body">Image enlargement with FSRCNN</p>
+                      </div>
+                    )}
                     <div className="mt-6 flex flex-wrap items-center gap-6">
                       <span className="link-arrow">
-                        {live ? "Visit live site" : "View on GitHub"}
+                        {action}
                         <ArrowUpRight size={14} aria-hidden="true" />
                       </span>
                     </div>

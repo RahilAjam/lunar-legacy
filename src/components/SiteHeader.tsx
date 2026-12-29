@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { ArrowUpRight, Menu, X } from "lucide-react";
 
@@ -26,10 +26,33 @@ const socialLinks = [
 export default function SiteHeader() {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
+  const header = useRef<HTMLElement>(null);
+  const menuButton = useRef<HTMLButtonElement>(null);
   const reduceMotion = usePrefersReducedMotion();
 
+  useEffect(() => {
+    if (!open) return;
+
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setOpen(false);
+      menuButton.current?.focus();
+    };
+
+    const onOutsidePress = (event: PointerEvent) => {
+      if (!header.current?.contains(event.target as Node)) setOpen(false);
+    };
+
+    document.addEventListener("keydown", onEscape);
+    document.addEventListener("pointerdown", onOutsidePress);
+    return () => {
+      document.removeEventListener("keydown", onEscape);
+      document.removeEventListener("pointerdown", onOutsidePress);
+    };
+  }, [open]);
+
   return (
-    <header className="fixed inset-x-0 top-0 z-40 border-b border-hairline bg-void/80 backdrop-blur-md">
+    <header ref={header} className="fixed inset-x-0 top-0 z-40 border-b border-hairline bg-void/80 backdrop-blur-md">
       <div className="wrap flex h-[72px] items-center justify-between gap-6">
         <Link
           href="/"
@@ -74,6 +97,7 @@ export default function SiteHeader() {
         </Button>
 
         <Button
+          ref={menuButton}
           type="button"
           variant="outline"
           size="icon"
@@ -81,9 +105,16 @@ export default function SiteHeader() {
           aria-expanded={open}
           aria-controls="mobile-nav"
           onClick={() => setOpen((value) => !value)}
-          className="md:hidden"
+          className="mobile-menu-toggle md:hidden"
         >
-          {open ? <X size={18} aria-hidden="true" /> : <Menu size={18} aria-hidden="true" />}
+          <motion.span
+            key={open ? "close" : "menu"}
+            initial={reduceMotion ? false : { scaleX: 0.75, scaleY: 1.15, opacity: 0 }}
+            animate={{ scaleX: 1, scaleY: 1, opacity: 1 }}
+            transition={{ duration: reduceMotion ? 0 : 0.18 }}
+          >
+            {open ? <X size={18} aria-hidden="true" /> : <Menu size={18} aria-hidden="true" />}
+          </motion.span>
         </Button>
       </div>
 
@@ -92,15 +123,15 @@ export default function SiteHeader() {
           <motion.nav
             id="mobile-nav"
             aria-label="Mobile"
-            initial={reduceMotion ? undefined : { height: 0, opacity: 0 }}
-            animate={reduceMotion ? undefined : { height: "auto", opacity: 1 }}
-            exit={reduceMotion ? undefined : { height: 0, opacity: 0 }}
-            transition={{ duration: 0.24, ease: "easeOut" }}
-            className="overflow-hidden border-t border-hairline bg-void md:hidden"
+            initial={reduceMotion ? false : { scale: 0.94, y: -8, opacity: 0 }}
+            animate={{ scale: 1, y: 0, opacity: 1 }}
+            exit={reduceMotion ? undefined : { scale: 0.96, y: -5, opacity: 0 }}
+            transition={{ duration: reduceMotion ? 0 : 0.22, ease: "easeOut" }}
+            className="mobile-menu-panel md:hidden"
           >
-            <div className="wrap flex flex-col py-4">
+            <div className="flex flex-col p-4">
               {[...siteLinks, ...socialLinks].map((link) => {
-                const external = "target" in link;
+                const external = link.href.startsWith("https://");
                 return (
                   <Link
                     key={link.href}

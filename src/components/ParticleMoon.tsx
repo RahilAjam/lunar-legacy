@@ -1,269 +1,229 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
+import { animate } from "framer-motion";
 
 import Moon from "@/components/Moon";
 import { usePrefersReducedMotion } from "@/hooks/use-prefers-reduced-motion";
+import { createMoonRenderer } from "@/lib/moon-renderer";
 
-const VERTEX_SHADER = `
-  attribute vec3 aPosition;
-  attribute float aSeed;
-  attribute float aSize;
+const ASSEMBLY_MS = 2700;
+const PAUSE_MS = 225;
+const HANDOFF_SECONDS = 1.55;
+const mix = (from: number, to: number, value: number) => from + (to - from) * value;
 
-  uniform float uTime;
-  uniform float uPixelRatio;
-
-  varying float vAlpha;
-  varying float vSeed;
-  varying float vShade;
-
-  void main() {
-    vec3 pos = aPosition;
-
-    float angle = uTime * 0.22;
-    float ca = cos(angle);
-    float sa = sin(angle);
-    pos.xz = mat2(ca, -sa, sa, ca) * pos.xz;
-
-    float tilt = sin(uTime * 0.07) * 0.18;
-    float ct = cos(tilt);
-    float st = sin(tilt);
-    pos.yz = mat2(ct, -st, st, ct) * pos.yz;
-
-    float perspective = 2.5 / (2.5 - pos.z);
-    gl_Position = vec4(pos.xy * perspective, 0.0, 1.0);
-    gl_PointSize = max(1.0, aSize * 1.25) * uPixelRatio;
-
-    float depthShade = smoothstep(-0.75, 0.75, pos.z);
-    vShade = 0.35 + depthShade * 0.65;
-    vSeed = aSeed;
-    vAlpha = (0.35 + aSeed * 0.35) * (0.45 + depthShade * 0.55);
-  }
-`;
-
-const FRAGMENT_SHADER = `
-  precision mediump float;
-
-  varying float vAlpha;
-  varying float vSeed;
-  varying float vShade;
-
-  void main() {
-    vec2 uv = gl_PointCoord - 0.5;
-    float d = length(uv);
-    if (d > 0.5) discard;
-
-    float soft = smoothstep(0.5, 0.05, d);
-    vec3 ember = vec3(1.0, 0.36, 0.12);
-    vec3 light = vec3(1.0, 0.96, 0.89);
-    vec3 color = mix(ember, light, soft * vShade * (0.4 + vSeed * 0.6));
-    gl_FragColor = vec4(color, soft * vAlpha);
-  }
-`;
-
-function compileShader(
-  gl: WebGLRenderingContext,
-  type: number,
-  source: string
-) {
-  const shader = gl.createShader(type);
-  if (!shader) throw new Error("Could not create shader");
-  gl.shaderSource(shader, source);
-  gl.compileShader(shader);
-  if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
-    const message = gl.getShaderInfoLog(shader);
-    gl.deleteShader(shader);
-    throw new Error(message ?? "Shader compilation failed");
-  }
-  return shader;
-}
-
-function createProgram(gl: WebGLRenderingContext) {
-  const vertex = compileShader(gl, gl.VERTEX_SHADER, VERTEX_SHADER);
-  const fragment = compileShader(gl, gl.FRAGMENT_SHADER, FRAGMENT_SHADER);
-  const program = gl.createProgram();
-  if (!program) throw new Error("Could not create program");
-  gl.attachShader(program, vertex);
-  gl.attachShader(program, fragment);
-  gl.linkProgram(program);
-  gl.deleteShader(vertex);
-  gl.deleteShader(fragment);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-    const message = gl.getProgramInfoLog(program);
-    gl.deleteProgram(program);
-    throw new Error(message ?? "Program linking failed");
-  }
-  return program;
-}
-
-function mulberry32(seed: number) {
-  return () => {
-    seed |= 0;
-    seed = (seed + 0x6d2b79f5) | 0;
-    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-function particleCount() {
-  const width = window.innerWidth;
-  const cores = navigator.hardwareConcurrency ?? 4;
-
-  if (width < 768) return 30_000;
-  if (width >= 1200 && cores >= 8) return 500_000;
-  if (cores >= 4) return 150_000;
-  return 80_000;
-}
-
-/** Points evenly distributed across a full 3D sphere. */
-function buildParticles(count: number) {
-  const data = new Float32Array(count * 5);
-  const random = mulberry32(0x1a2b3c4d);
-  const radius = 0.88;
-
-  for (let i = 0; i < count; i += 1) {
-    const cosTheta = random() * 2 - 1;
-    const sinTheta = Math.sqrt(Math.max(0, 1 - cosTheta * cosTheta));
-    const phi = random() * Math.PI * 2;
-    const ux = sinTheta * Math.cos(phi);
-    const uy = sinTheta * Math.sin(phi);
-    const uz = cosTheta;
-
-    const offset = i * 5;
-    data[offset] = ux * radius + (random() - 0.5) * 0.006;
-    data[offset + 1] = uy * radius + (random() - 0.5) * 0.006;
-    data[offset + 2] = uz * radius + (random() - 0.5) * 0.006;
-    data[offset + 3] = random();
-    data[offset + 4] = 0.5 + random() * 1.2;
-  }
-
-  return data;
-}
+let introPlayed = false;
 
 type ParticleMoonProps = {
   className?: string;
   decorative?: boolean;
+  opening?: boolean;
+  particlesOnly?: boolean;
 };
 
 export default function ParticleMoon({
   className = "",
   decorative = true,
+  opening = false,
+  particlesOnly = false,
 }: ParticleMoonProps) {
-  const hostRef = useRef<HTMLSpanElement>(null);
+  const hostRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [failed, setFailed] = useState(false);
+  const countRef = useRef<HTMLSpanElement>(null);
+  const fillRef = useRef<HTMLSpanElement>(null);
+  const skipRef = useRef<HTMLButtonElement>(null);
+  const skipAction = useRef<(() => void) | null>(null);
   const reduceMotion = usePrefersReducedMotion();
 
   useEffect(() => {
-    if (failed) return;
-
     const host = hostRef.current;
     const canvas = canvasRef.current;
     if (!host || !canvas) return;
 
-    let gl: WebGLRenderingContext | null = null;
-    let frame = 0;
-    let observer: ResizeObserver | null = null;
-
+    let renderer: ReturnType<typeof createMoonRenderer>;
     try {
-      gl = canvas.getContext("webgl", {
-        alpha: true,
-        antialias: false,
-        premultipliedAlpha: false,
-      });
-      if (!gl) throw new Error("WebGL unavailable");
+      renderer = createMoonRenderer(canvas, opening ? 76 : 52);
+    } catch {
+      return;
+    }
 
-      const context = gl;
-      const program = createProgram(context);
-      const buffer = context.createBuffer();
-      if (!buffer) throw new Error("Could not create buffer");
+    let frame = 0;
+    let visible = true;
+    let disposed = false;
+    let intro = opening && !reduceMotion && !introPlayed
+      && !window.location.hash && window.scrollY < 8;
+    let start: number | undefined;
+    let textureReady = false;
+    let lastPercent = -1;
+    let handoffProgress = 0;
+    let handoffMotion: ReturnType<typeof animate> | undefined;
+    if (intro) host.dataset.phase = "assembly";
 
-      const data = buildParticles(particleCount());
-      host.dataset.particles = String(data.length / 5);
-      context.bindBuffer(context.ARRAY_BUFFER, buffer);
-      context.bufferData(context.ARRAY_BUFFER, data, context.STATIC_DRAW);
+    const finishIntro = () => {
+      if (!intro) return;
+      intro = false;
+      introPlayed = true;
+      handoffMotion?.stop();
+      delete host.dataset.phase;
+      renderer.resize();
+    };
 
-      const position = context.getAttribLocation(program, "aPosition");
-      const seed = context.getAttribLocation(program, "aSeed");
-      const size = context.getAttribLocation(program, "aSize");
-      const time = context.getUniformLocation(program, "uTime");
-      const pixelRatio = context.getUniformLocation(program, "uPixelRatio");
+    const render = (now: number) => {
+      if (start === undefined) start = now;
+      const elapsed = now - start;
+      let assembly = 1;
+      let x = host.clientWidth / 2;
+      let y = host.clientHeight / 2;
+      let radius = Math.min(x, y) * 0.79;
 
-      context.useProgram(program);
-      context.bindBuffer(context.ARRAY_BUFFER, buffer);
-      context.enableVertexAttribArray(position);
-      context.vertexAttribPointer(position, 3, context.FLOAT, false, 20, 0);
-      context.enableVertexAttribArray(seed);
-      context.vertexAttribPointer(seed, 1, context.FLOAT, false, 20, 12);
-      context.enableVertexAttribArray(size);
-      context.vertexAttribPointer(size, 1, context.FLOAT, false, 20, 16);
+      if (intro) {
+        assembly = Math.min(1, elapsed / ASSEMBLY_MS);
+        const percent = Math.floor(assembly * 100);
+        if (percent !== lastPercent) {
+          if (countRef.current) countRef.current.textContent = String(percent);
+          if (fillRef.current) fillRef.current.style.scale = `${assembly} 1`;
+          lastPercent = percent;
+        }
 
-      context.disable(context.DEPTH_TEST);
-      context.enable(context.BLEND);
-      context.blendFunc(context.SRC_ALPHA, context.ONE);
-      context.clearColor(0, 0, 0, 0);
-
-      const resize = () => {
-        const rect = host.getBoundingClientRect();
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        canvas.width = Math.max(1, Math.round(rect.width * dpr));
-        canvas.height = Math.max(1, Math.round(rect.height * dpr));
-        context.viewport(0, 0, canvas.width, canvas.height);
-        context.uniform1f(pixelRatio, dpr);
-        context.uniform1f(time, 0);
-        context.clear(context.COLOR_BUFFER_BIT);
-        context.drawArrays(context.POINTS, 0, data.length / 5);
-      };
-
-      observer = new ResizeObserver(resize);
-      observer.observe(host);
-      resize();
-
-      if (!reduceMotion) {
-        const render = (now: number) => {
-          context.uniform1f(time, now * 0.001);
-          context.clear(context.COLOR_BUFFER_BIT);
-          context.drawArrays(context.POINTS, 0, data.length / 5);
-          frame = requestAnimationFrame(render);
-        };
-        frame = requestAnimationFrame(render);
+        if (!handoffMotion && elapsed >= ASSEMBLY_MS + PAUSE_MS) {
+          host.dataset.phase = "handoff";
+          handoffMotion = animate(0, 1, {
+            duration: HANDOFF_SECONDS,
+            ease: [0.44, 0, 0.22, 1],
+            onUpdate: (value) => { handoffProgress = value; },
+          });
+        }
+        if (handoffProgress >= 1) {
+          const skipWasFocused = document.activeElement === skipRef.current;
+          finishIntro();
+          if (skipWasFocused) {
+            document.getElementById("lunar-home-title")?.focus({ preventScroll: true });
+          }
+        } else {
+          const viewportX = canvas.clientWidth / 2;
+          const viewportY = canvas.clientHeight / 2;
+          const viewportRadius = Math.min(viewportX * 0.64, viewportY * 0.46, 208);
+          const target = host.getBoundingClientRect();
+          x = mix(viewportX, target.left + x, handoffProgress);
+          y = mix(viewportY, target.top + y, handoffProgress);
+          radius = mix(viewportRadius, radius, handoffProgress);
+        }
       }
 
-      return () => {
-        cancelAnimationFrame(frame);
-        observer?.disconnect();
-        context.deleteBuffer(buffer);
-        context.deleteProgram(program);
-      };
-    } catch {
-      setFailed(true);
-      return () => {
-        cancelAnimationFrame(frame);
-        observer?.disconnect();
-        gl?.getExtension("WEBGL_lose_context")?.loseContext();
-      };
-    }
-  }, [failed, reduceMotion]);
+      const surfaceOpacity = !particlesOnly && !intro ? 1 : 0;
+      renderer.draw({
+        x,
+        y,
+        radius,
+        assembly,
+        surfaceOpacity,
+        time: reduceMotion ? 0 : elapsed / 1000,
+      });
+      if (!host.matches("[data-rendered]") && (textureReady || intro)) host.dataset.rendered = "";
+    };
 
-  if (failed) {
-    return (
-      <Moon
-        size="fluid"
-        decorative={decorative}
-        className={`${className} moon-fallback`.trim()}
-      />
-    );
-  }
+    const tick = (now: number) => {
+      frame = 0;
+      render(now);
+      schedule();
+    };
+
+    const schedule = () => {
+      if (!disposed && !frame && !document.hidden && (intro || (visible && !reduceMotion))) {
+        frame = requestAnimationFrame(tick);
+      }
+    };
+
+    const redraw = () => {
+      if (disposed) return;
+      renderer.resize();
+      render(performance.now());
+      schedule();
+    };
+
+    const skipIntro = () => {
+      finishIntro();
+      render(performance.now());
+      document.getElementById("lunar-home-title")?.focus({ preventScroll: true });
+    };
+    skipAction.current = skipIntro;
+
+    const onKey = (event: KeyboardEvent) => {
+      if (!intro) return;
+      if (event.key === "Escape") skipIntro();
+      if (event.key === "Tab") {
+        event.preventDefault();
+        skipRef.current?.focus();
+      }
+    };
+
+    const onContextLoss = () => {
+      disposed = true;
+      cancelAnimationFrame(frame);
+      finishIntro();
+      delete host.dataset.rendered;
+    };
+
+    const sizeObserver = new ResizeObserver(redraw);
+    sizeObserver.observe(host);
+    const visibilityObserver = new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting;
+      schedule();
+    });
+    visibilityObserver.observe(host);
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("visibilitychange", schedule);
+    window.addEventListener("resize", redraw);
+    canvas.addEventListener("webglcontextlost", onContextLoss);
+
+    redraw();
+    void renderer.ready.then(() => {
+      if (disposed) return;
+      textureReady = true;
+      render(performance.now());
+    });
+
+    return () => {
+      disposed = true;
+      cancelAnimationFrame(frame);
+      handoffMotion?.stop();
+      sizeObserver.disconnect();
+      visibilityObserver.disconnect();
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("visibilitychange", schedule);
+      window.removeEventListener("resize", redraw);
+      canvas.removeEventListener("webglcontextlost", onContextLoss);
+      delete host.dataset.phase;
+      delete host.dataset.rendered;
+      skipAction.current = null;
+      renderer.dispose();
+    };
+  }, [opening, particlesOnly, reduceMotion]);
 
   return (
-    <span
-      ref={hostRef}
-      className={`particle-moon ${className}`.trim()}
-      role={decorative ? undefined : "img"}
-      aria-label={decorative ? undefined : "Glowing moon made of particles"}
-    >
-      <canvas ref={canvasRef} aria-hidden="true" />
-    </span>
+    <div ref={hostRef} className={`particle-moon ${className}`.trim()}>
+      <div className="moon-intro-scrim" aria-hidden="true" />
+      <div
+        className="particle-moon-art"
+        role={decorative ? undefined : "img"}
+        aria-label={decorative ? undefined : particlesOnly ? "A moon formed from copper-colored particles" : "A softly lit moon surrounded by particles"}
+        aria-hidden={decorative || undefined}
+      >
+        <Moon size="fluid" className="moon-fallback" />
+        <canvas ref={canvasRef} aria-hidden="true" />
+      </div>
+      {opening && (
+        <div className="moon-intro-controls">
+          <p className="moon-intro-title">Lunar Legacy</p>
+          <div className="moon-intro-progress" aria-hidden="true">
+            <span ref={countRef}>0</span>%
+            <div className="moon-intro-track"><span ref={fillRef} /></div>
+          </div>
+          <button ref={skipRef} type="button" onClick={() => skipAction.current?.()}>
+            Skip intro
+          </button>
+        </div>
+      )}
+    </div>
   );
 }
